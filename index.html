@@ -1,0 +1,1252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sudarshan AI Labs – Premium Digital Solutions</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Font Awesome for icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Application Structure Plan: This SPA features a tab-based navigation for A'La-carte and Bundles services. Cards and a Chart.js visualization make the offerings easy to compare. The new feature is a floating, interactive AI assistant, designed as a conversational sales agent. It uses the Gemini API for text generation and TTS for multi-language voice responses (English and Hindi), following a structured sales flow. This chatbot enhances user engagement by providing personalized, proactive recommendations from the service catalog. -->
+    <!-- Visualization & Content Choices: The main UI remains with cards and a chart. The new AI Assistant uses a chat interface (HTML/Tailwind), Gemini API for text/recommendations, and Gemini TTS API for voice. A microphone icon handles user voice input (via browser SpeechRecognition) and a play button for the bot's audio. A language toggle allows switching between English and Hindi. This combines static, data-driven content with a dynamic, personalized sales experience. -->
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 800px;
+            margin-left: auto;
+            margin-right: auto;
+            height: 400px;
+            max-height: 50vh;
+        }
+        .tab-active {
+            background-color: #0d9488;
+            color: white;
+            border-color: #0d9488;
+        }
+        .tab-inactive {
+            background-color: white;
+            color: #374151;
+            border-color: #d1d5db;
+        }
+        .badge {
+            position: absolute;
+            top: -10px;
+            right: -10px;
+            transform: rotate(15deg);
+        }
+        .spinner {
+            border: 4px solid rgba(255, 255, 255, 0.3);
+            border-top: 4px solid #fff;
+            border-radius: 50%;
+            width: 24px;
+            height: 24px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        #chatbot-container {
+            position: fixed;
+            bottom: 2rem;
+            right: 2rem;
+            z-index: 1000;
+        }
+        #chatbot-toggle-button {
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            background-color: #0d9488;
+            color: white;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            transition: all 0.3s ease;
+        }
+        #chatbot-window {
+            width: 350px;
+            height: 500px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+            border-radius: 12px;
+            background-color: white;
+            overflow: hidden;
+            display: none;
+            flex-direction: column;
+            transform-origin: bottom right;
+            animation: fadeIn 0.3s ease-in-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: scale(0.8); }
+            to { opacity: 1; transform: scale(1); }
+        }
+        #chat-messages {
+            flex-grow: 1;
+            overflow-y: auto;
+            padding: 1rem;
+            background-color: #f9fafb;
+            display: flex;
+            flex-direction: column;
+        }
+        .message {
+            max-width: 80%;
+            margin-bottom: 0.5rem;
+            padding: 0.75rem;
+            border-radius: 1rem;
+            position: relative;
+        }
+        .message.bot {
+            background-color: #e0f2f1;
+            align-self: flex-start;
+            border-bottom-left-radius: 0.25rem;
+        }
+        .message.user {
+            background-color: #0d9488;
+            color: white;
+            align-self: flex-end;
+            border-bottom-right-radius: 0.25rem;
+        }
+        #chat-input-area {
+            display: flex;
+            padding: 0.5rem;
+            border-top: 1px solid #e5e7eb;
+        }
+        #user-input-chat {
+            flex-grow: 1;
+            border: 1px solid #d1d5db;
+            border-radius: 9999px;
+            padding: 0.5rem 1rem;
+            margin-right: 0.5rem;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+        #user-input-chat:focus {
+            border-color: #0d9488;
+        }
+        .action-button {
+            background-color: #0d9488;
+            color: white;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+        .action-button:hover {
+            background-color: #047857;
+        }
+        .action-button.disabled {
+            background-color: #9ca3af;
+            cursor: not-allowed;
+        }
+        
+    </style>
+</head>
+<body class="bg-gray-100">
+
+    <div class="container mx-auto p-4 md:p-8">
+        
+        <header class="text-center mb-10">
+            <h1 class="text-4xl md:text-5xl font-bold text-teal-700">🚀 Sudarshan AI Labs</h1>
+            <p class="mt-2 text-lg text-gray-700">Premium Digital Solutions to Unlock Your Business Potential</p>
+            <p class="mt-4 text-xl font-semibold text-orange-600 bg-orange-100 inline-block px-4 py-2 rounded-lg">Starting from just ₹89 only!</p>
+        </header>
+
+        <nav class="flex justify-center mb-10">
+            <div class="flex border border-gray-300 rounded-lg p-1 bg-white">
+                <button id="alacarte-tab" class="px-4 py-2 text-sm md:px-6 md:py-2 md:text-base font-medium rounded-md transition-colors duration-300 tab-active">A'La-carte Services</button>
+                <button id="bundles-tab" class="px-4 py-2 text-sm md:px-6 md:py-2 md:text-base font-medium rounded-md transition-colors duration-300 tab-inactive">Value-Packed Bundles</button>
+            </div>
+        </nav>
+
+        <main id="content-area">
+            <section id="alacarte-section">
+                <div class="text-center mb-8">
+                    <h2 class="text-3xl font-bold text-gray-800">🌟 A’La-carte Services <span class="text-xl font-normal text-gray-500">(Jab Chaho, Tab Lo!)</span></h2>
+                    <p class="text-gray-600 mt-2">Choose exactly what you need, with clear, transparent pricing.</p>
+                </div>
+                <div id="alacarte-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+                </div>
+            </section>
+
+            <section id="bundles-section" class="hidden">
+                 <div class="text-center mb-8">
+                    <h2 class="text-3xl font-bold text-gray-800">🎯 Value-Packed Bundles <span class="text-xl font-normal text-gray-500">(Growth Ka Best Saathi!)</span></h2>
+                    <p class="text-gray-600 mt-2">Our curated bundles offer maximum value and growth potential.</p>
+                </div>
+                <div id="bundles-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+                </div>
+
+                <div class="mt-16 bg-white p-6 rounded-lg shadow-lg">
+                    <h3 class="text-2xl font-bold text-center text-gray-800 mb-4">Bundle Value Comparison</h3>
+                    <p class="text-center text-gray-600 mb-6">This chart helps you visualize the value of each one-time payment bundle by comparing its price to the number of core services it includes. A taller bar at a lower price point indicates higher value for your investment.</p>
+                    <div class="chart-container">
+                        <canvas id="bundle-chart"></canvas>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <section id="ai-finder" class="mt-16 bg-slate-100 p-8 rounded-lg shadow-lg">
+            <h2 class="text-3xl font-bold text-center text-teal-700 mb-4">✨ AI Solution Finder</h2>
+            <p class="text-center text-gray-600 mb-6">Tell us about your business goals and let our AI recommend the perfect service or bundle for you!</p>
+            <div class="flex flex-col md:flex-row gap-4 max-w-2xl mx-auto">
+                <textarea id="ai-prompt" class="flex-grow p-4 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-orange-500 transition-all duration-300" placeholder="e.g., 'I run a small fashion boutique and want to sell my clothes online. My budget is around ₹1500.'"></textarea>
+                <button id="ai-button" class="bg-orange-500 text-white font-bold py-3 px-8 rounded-lg shadow-md hover:bg-orange-600 transition-colors duration-300 flex items-center justify-center space-x-2">
+                    <span id="ai-button-text">✨ Find My Solution</span>
+                    <div id="ai-spinner" class="hidden spinner"></div>
+                </button>
+            </div>
+            <div id="ai-response-container" class="mt-8 p-6 bg-white rounded-lg shadow-inner hidden">
+                <div id="ai-response-text" class="prose max-w-none text-gray-700"></div>
+            </div>
+        </section>
+
+        <!-- New Section: AI Business Growth Tools -->
+        <section id="ai-growth-tools" class="mt-16 bg-blue-100 p-8 rounded-lg shadow-lg">
+            <h2 class="text-3xl font-bold text-center text-blue-800 mb-4">🧠 AI Business Growth Tools</h2>
+            <p class="text-center text-gray-700 mb-8">Use our powerful AI tools to analyze your ideas and plan your content strategy!</p>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-4xl mx-auto">
+                <!-- Business Idea Analyzer -->
+                <div class="bg-white p-6 rounded-lg shadow-md flex flex-col">
+                    <h3 class="text-xl font-bold text-blue-700 mb-3">✨ Business Idea Analyzer</h3>
+                    <p class="text-gray-600 mb-4">Enter a brief description of your business idea and get an in-depth analysis of its potential.</p>
+                    <textarea id="analyzer-prompt" class="flex-grow p-4 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all duration-300" placeholder="e.g., 'A local cafe that specializes in vegan desserts and also offers baking workshops.'"></textarea>
+                    <button id="analyzer-button" class="mt-4 bg-blue-500 text-white font-bold py-3 px-8 rounded-lg shadow-md hover:bg-blue-600 transition-colors duration-300 flex items-center justify-center space-x-2">
+                        <span id="analyzer-button-text">✨ Analyze Idea</span>
+                        <div id="analyzer-spinner" class="hidden spinner"></div>
+                    </button>
+                    <div id="analyzer-response-container" class="mt-4 p-4 bg-gray-50 rounded-lg shadow-inner hidden overflow-auto max-h-96">
+                        <div id="analyzer-response-text" class="prose max-w-none text-gray-700"></div>
+                    </div>
+                </div>
+
+                <!-- Content Plan Generator -->
+                <div class="bg-white p-6 rounded-lg shadow-md flex flex-col">
+                    <h3 class="text-xl font-bold text-purple-700 mb-3">✨ Content Plan Generator</h3>
+                    <p class="text-gray-600 mb-4">Get a structured content plan with ideas for blogs and social media based on your business.</p>
+                    <textarea id="content-prompt" class="flex-grow p-4 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-purple-500 transition-all duration-300" placeholder="e.g., 'A financial advisory firm that helps young professionals with investment planning.'"></textarea>
+                    <button id="content-button" class="mt-4 bg-purple-500 text-white font-bold py-3 px-8 rounded-lg shadow-md hover:bg-purple-600 transition-colors duration-300 flex items-center justify-center space-x-2">
+                        <span id="content-button-text">✨ Generate Content Plan</span>
+                        <div id="content-spinner" class="hidden spinner"></div>
+                    </button>
+                    <div id="content-response-container" class="mt-4 p-4 bg-gray-50 rounded-lg shadow-inner hidden overflow-auto max-h-96">
+                        <div id="content-response-text" class="prose max-w-none text-gray-700"></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="why-us-section" class="mt-16 bg-emerald-50 p-8 rounded-lg">
+            <h2 class="text-3xl font-bold text-center text-teal-700 mb-8">🌟 Why Choose Sudarshan AI Labs?</h2>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8 text-center">
+                <div class="p-4">
+                    <div class="text-4xl mb-3">🇮🇳</div>
+                    <h3 class="font-semibold text-lg text-gray-800">Proven Local Expertise</h3>
+                    <p class="text-gray-600 text-sm">We understand the Indian market and its unique challenges.</p>
+                </div>
+                <div class="p-4">
+                    <div class="text-4xl mb-3">💰</div>
+                    <h3 class="font-semibold text-lg text-gray-800">Budget-Friendly Pricing</h3>
+                    <p class="text-gray-600 text-sm">No hidden costs, just honest and effective solutions.</p>
+                </div>
+                <div class="p-4">
+                    <div class="text-4xl mb-3">📈</div>
+                    <h3 class="font-semibold text-lg text-gray-800">Measurable Results</h3>
+                    <p class="text-gray-600 text-sm">We deliver real, tangible results you can track.</p>
+                </div>
+                <div class="p-4">
+                    <div class="text-4xl mb-3">🤝</div>
+                    <h3 class="font-semibold text-lg text-gray-800">Personalized Support</h3>
+                    <p class="text-gray-600 text-sm">Get actionable plans and dedicated support every step of the way.</p>
+                </div>
+            </div>
+             <div class="text-center mt-8 p-4 bg-green-200 text-green-800 font-semibold rounded-lg">
+                ✅ All Bundles Include: FREE MSME/Udyam Registration Support, Tailored Strategies, & Access to Premium Growth Guides!
+            </div>
+        </section>
+
+        <footer class="mt-16 bg-slate-900 text-white p-8 rounded-t-lg">
+            <div class="max-w-4xl mx-auto text-center">
+                <!-- Compelling CTA Section -->
+                <div class="bg-orange-600 p-6 rounded-lg shadow-xl -mt-20 mb-8">
+                    <h2 class="text-3xl md:text-4xl font-bold">Ready to Grow? 🚀</h2>
+                    <p class="mt-2 text-lg">Let's build your digital success story together!</p>
+                    <div class="mt-6 flex flex-col md:flex-row justify-center items-center space-y-4 md:space-y-0 md:space-x-6">
+                        <a href="https://whatsform.com/okb7v6" target="_blank" class="w-full md:w-auto bg-white text-orange-600 hover:bg-gray-200 font-bold py-3 px-8 rounded-full shadow-lg transition-colors duration-300">
+                            Get Started Now
+                        </a>
+                        <a href="https://wa.me/919336299912" target="_blank" class="text-white hover:underline flex items-center">
+                            <span class="text-2xl mr-2">💬</span> WhatsApp us at +91-9336299912
+                        </a>
+                    </div>
+                </div>
+
+                <!-- Footer Details -->
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8 text-sm text-gray-300 pt-8 border-t border-slate-700">
+                    <!-- About Section -->
+                    <div class="col-span-1 md:col-span-2 lg:col-span-1 text-center md:text-left">
+                        <h3 class="font-bold text-lg text-teal-400 mb-2">About Us</h3>
+                        <p>We are a Lucknow-based digital solutions provider specializing in AI-driven tools and services for businesses of all sizes.</p>
+                    </div>
+                    <!-- Links Section -->
+                    <div class="text-center md:text-left">
+                        <h3 class="font-bold text-lg text-teal-400 mb-2">Quick Links</h3>
+                        <ul class="space-y-1">
+                            <li><a href="https://www.sudarshan-ai-labs.com/" class="hover:underline">Our Website</a></li>
+                            <li><a href="mailto:connect@moshinc.org" class="hover:underline">Mail Us</a></li>
+                            <li><a href="https://whatsform.com/okb7v6" class="hover:underline">Get a Quote</a></li>
+                        </ul>
+                    </div>
+                    <!-- Contact Section -->
+                    <div class="text-center md:text-left">
+                        <h3 class="font-bold text-lg text-teal-400 mb-2">Contact</h3>
+                        <ul class="space-y-1">
+                            <li><a href="tel:+919119993389" class="hover:underline">📞 +91 91199 93389</a></li>
+                            <li><a href="https://wa.me/919336299912" class="hover:underline">📱 +91 9336299912</a></li>
+                            <li><p>C-block, Indira nagar, Lucknow</p></li>
+                        </ul>
+                    </div>
+                    <!-- Legal/Company Info Section -->
+                    <div class="text-center md:text-left">
+                        <h3 class="font-bold text-lg text-teal-400 mb-2">Company Details</h3>
+                        <p><strong>CIN:</strong> U62099UP2025OPC223943</p>
+                        <p><strong>PAN:</strong> AAKCN4831F</p>
+                    </div>
+                </div>
+
+                <!-- Copyright -->
+                <div class="mt-8 pt-4 border-t border-slate-700 text-sm text-gray-500">
+                    &copy; 2025 Sudarshan AI Labs. All rights reserved.
+                </div>
+            </div>
+        </footer>
+
+    </div>
+
+    <!-- Chatbot UI -->
+    <div id="chatbot-container">
+        <button id="chatbot-toggle-button" class="flex items-center justify-center">
+            <i class="fas fa-comment-dots text-3xl"></i>
+        </button>
+        <div id="chatbot-window" class="absolute bottom-16 right-0">
+            <div class="bg-teal-700 text-white p-4 flex items-center justify-between rounded-t-lg">
+                <div class="flex items-center space-x-2">
+                    <i class="fas fa-robot"></i>
+                    <span class="font-bold">Leela AI Agent</span>
+                </div>
+                <div class="space-x-2">
+                    <button id="english-lang-btn" class="text-sm font-semibold p-1 px-2 rounded bg-white text-teal-700">EN</button>
+                    <button id="hindi-lang-btn" class="text-sm font-semibold p-1 px-2 rounded bg-teal-800 text-white">HI</button>
+                    <button id="close-chat-btn" class="text-white hover:text-gray-300"><i class="fas fa-times"></i></button>
+                </div>
+            </div>
+            <div id="chat-messages">
+                <!-- Chat messages will be appended here -->
+            </div>
+            <div id="chat-input-area" class="bg-white">
+                <input type="text" id="user-input-chat" placeholder="Type a message..." class="flex-grow rounded-full border border-gray-300 p-2 pl-4 outline-none focus:ring-2 focus:ring-teal-500 transition-all">
+                <button id="mic-btn" class="action-button ml-2"><i class="fas fa-microphone"></i></button>
+                <button id="send-btn" class="action-button ml-2"><i class="fas fa-paper-plane"></i></button>
+            </div>
+        </div>
+    </div>
+
+
+    <script>
+        const formLink = "https://whatsform.com/okb7v6";
+        const aLaCarteServices = [
+            { icon: '🛒', title: 'Instant Online Store', price: '₹89', benefits: 'Launch your online store in 24 hours!', details: 'Easy setup for MSMEs and small offline stores, includes up to 30 product uploads.', link: formLink},
+            { icon: '🌐', title: 'Full Custom Website', price: '₹3500', benefits: 'Your brand, beautifully online.', details: 'A professional 5-page website with a unique, mobile-friendly design and fast loading speeds.', link: formLink},
+            { icon: '🎯', title: 'Landing Pages', price: '₹1500', benefits: 'Turn visitors into leads instantly!', details: 'High-converting landing pages with integrated WhatsApp and email lead capture.', link: formLink},
+            { icon: ' ', title: 'Social Media Marketing', price: '₹999/month', benefits: 'Dominate social media with expert strategy.', details: 'Targeted posts, ad setup, and performance analytics with a monthly content calendar.', link: formLink},
+            { icon: '📈', title: 'SEO & Content Boost', price: '₹599/month', benefits: 'Rank higher, get found faster.', details: 'Targeted keywords, engaging blog writing, and high DA 80+ backlinks for a strong online presence.', link: formLink},
+            { icon: '🤖', title: 'WhatsApp Business Bot', price: '₹129', benefits: 'Automate your customer service.', details: 'Basic and Pro versions available to automate replies, handle payments, and integrate with your CRM.', link: formLink},
+            { icon: '✍️', title: 'Research & Article Writing', price: '₹499', benefits: 'Content that converts and builds authority.', details: 'Professionally written content with strategic DA 80+ backlinks.', link: formLink},
+            { icon: '📄', title: 'Resume Writing', price: '₹99', benefits: 'Get noticed by top recruiters.', details: 'Professionally crafted resumes that highlight your skills and experience.', link: formLink},
+            { icon: '💬', title: 'AI Chatbot & Assistant', price: '₹499', benefits: '24/7 support for your customers.', details: 'Multilingual AI chatbot for seamless integration with your website and social media channels.', link: formLink},
+            { icon: '📊', title: 'Excel & Sheets Automation', price: '₹1999', benefits: 'Automate tasks, analyze data.', details: 'Customized dashboards, trackers, and reports to streamline business operations.', link: formLink},
+            { icon: '🛠️', title: 'SaaS & AI Tool Development', price: '₹2999', benefits: 'Bring your tech ideas to life.', details: 'Quick-launch MVP prototyping to test your SaaS or AI tool idea in the market.', link: formLink},
+            { icon: '🤝', title: 'Business Growth Consultation', price: '₹499', benefits: 'Your personalized roadmap to success.', details: 'One-on-one consultation with personalized strategies and a complimentary SEO audit.', link: formLink},
+        ];
+
+        const valueBundles = [
+            { 
+                title: 'Tech Swaraj Pack', 
+                price: '₹89', 
+                type: 'One-time',
+                audience: 'MSMEs & Small Offline Stores',
+                benefits: 'Launch your store in 24 hours!',
+                features: ['Single-page Online Store', 'Upload up to 30 Products', 'Free Udyam Certificate Support', 'Hindi CRM Integration'],
+                badge: 'Super Saver',
+                featureCount: 4,
+                link: formLink
+            },
+            { 
+                title: 'Kick-Start Pack', 
+                price: '₹499', 
+                type: 'One-time',
+                audience: 'First-Time Digital Sellers',
+                benefits: 'All you need to start your digital journey.',
+                features: ['30-min Expert Growth Consultation', 'SEO Audit Snapshot', 'High-Converting Landing Page', 'Basic WhatsApp Business Setup', '3 Professional Social Posts + 1 SEO Article', 'Content Marketing Strategy Guide'],
+                badge: 'Best Seller',
+                featureCount: 6,
+                link: formLink
+            },
+            { 
+                title: 'Vyapari Udaan Pack', 
+                price: '₹889',
+                type: 'One-time',
+                audience: 'Local Shops & Startups',
+                benefits: 'Your all-in-one digital growth solution.',
+                features: ['Everything in Kick-Start Pack', 'Full Online Store Setup', '10 Additional Product Uploads', 'Email & WhatsApp Lead Capture', 'Free Comprehensive SEO Audit & PDF Report'],
+                badge: 'Popular Choice',
+                featureCount: 8,
+                link: formLink
+            },
+            { 
+                title: 'Growth Pro Pack', 
+                price: '₹1599',
+                type: 'One-time',
+                audience: 'Serious Growth',
+                benefits: 'Get a professional online presence instantly.',
+                features: ['Professional 5-page Website', '10 SEO-Optimized Blogs', 'Social Media Essentials', 'Basic Chatbot Setup', 'Complete SEO Audit & Action Report'],
+                badge: null,
+                featureCount: 5,
+                link: formLink
+            },
+            { 
+                title: 'Social Booster Pack', 
+                price: '₹999',
+                type: '/month',
+                audience: 'Complete Social Management',
+                benefits: 'Complete social media domination, stress-free.',
+                features: ['15 Social Media Posts & 5 High-Impact Reels', 'Advanced Hashtag & Content Strategy', '2 Expert-Written Blogs (High DA)', 'Social Profiles Fully Optimized', 'Monthly Content Calendar & Insights'],
+                badge: null,
+                featureCount: 5,
+                link: formLink
+            },
+            { 
+                title: 'Tez Raftar Booster', 
+                price: '₹1899',
+                type: '/month',
+                audience: 'Accelerated Growth & Automation',
+                benefits: 'Grow your brand with speed and efficiency.',
+                features: ['Everything from Growth Pro Pack', 'Advanced SEO Strategy (15 Keywords)', 'WhatsApp Bot Pro', 'Excel Automation Dashboard', 'Quarterly Brand Video Promotion'],
+                badge: null,
+                featureCount: 5,
+                link: formLink
+            },
+            { 
+                title: 'Brand Champion Pack', 
+                price: '₹2499',
+                type: '/month',
+                audience: 'Ultimate Brand & Growth Experience',
+                benefits: 'The ultimate toolkit for brand success.',
+                features: ['AI-Driven Chatbot/Agent (Multilingual)', 'Mini SaaS or AI Tool Prototype (MVP)', 'Comprehensive Social Media (Daily Posting)', '₹3000 Managed Ad Credit Included', 'Dedicated Account Manager'],
+                badge: null,
+                featureCount: 5,
+                link: formLink
+            }
+        ];
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const aLaCarteGrid = document.getElementById('alacarte-grid');
+            const bundlesGrid = document.getElementById('bundles-grid');
+            
+            aLaCarteServices.forEach(service => {
+                const card = document.createElement('div');
+                card.className = 'bg-white p-6 rounded-lg shadow-md hover:shadow-xl hover:scale-[1.02] transition-all duration-300 flex flex-col relative';
+                card.innerHTML = `
+                    <div class="text-4xl mb-4">${service.icon}</div>
+                    <h3 class="font-bold text-xl text-teal-700 mb-1">${service.title}</h3>
+                    <p class="text-sm text-gray-500 italic mb-3">${service.benefits}</p>
+                    <p class="text-orange-600 font-semibold text-xl mb-3">${service.price}</p>
+                    <p class="text-gray-600 text-sm flex-grow mb-4">${service.details}</p>
+                    <a href="${service.link}" target="_blank" class="mt-auto block text-center bg-orange-500 text-white font-bold py-2 px-4 rounded-lg hover:bg-orange-600 transition-colors duration-300">Get Started →</a>
+                `;
+                aLaCarteGrid.appendChild(card);
+            });
+
+            valueBundles.forEach(bundle => {
+                const card = document.createElement('div');
+                card.className = 'bg-white p-6 rounded-lg shadow-md hover:shadow-xl hover:scale-[1.02] transition-all duration-300 flex flex-col relative';
+                
+                let badgeHTML = '';
+                if (bundle.badge) {
+                    badgeHTML = `<div class="badge bg-red-600 text-white text-xs font-bold px-3 py-1 rounded-full">${bundle.badge}</div>`;
+                }
+
+                card.innerHTML = `
+                    ${badgeHTML}
+                    <h3 class="font-bold text-xl text-teal-700 mb-1">${bundle.title}</h3>
+                    <p class="text-sm text-gray-500 italic mb-3">${bundle.benefits}</p>
+                    <p class="text-orange-600 font-semibold text-xl mb-1">${bundle.price} <span class="text-sm font-normal text-gray-500">${bundle.type}</span></p>
+                    <p class="text-gray-500 text-sm italic mb-4">Ideal for: ${bundle.audience}</p>
+                    <ul class="text-sm text-gray-700 space-y-2 list-disc list-inside flex-grow">
+                        ${bundle.features.map(f => `<li>${f}</li>`).join('')}
+                    </ul>
+                    <a href="${bundle.link}" target="_blank" class="mt-auto block text-center bg-orange-500 text-white font-bold py-2 px-4 rounded-lg hover:bg-orange-600 transition-colors duration-300">Get Started →</a>
+                `;
+                bundlesGrid.appendChild(card);
+            });
+            
+            const aLaCarteTab = document.getElementById('alacarte-tab');
+            const bundlesTab = document.getElementById('bundles-tab');
+            const aLaCarteSection = document.getElementById('alacarte-section');
+            const bundlesSection = document.getElementById('bundles-section');
+
+            aLaCarteTab.addEventListener('click', () => {
+                aLaCarteTab.classList.remove('tab-inactive');
+                aLaCarteTab.classList.add('tab-active');
+                bundlesTab.classList.remove('tab-active');
+                bundlesTab.classList.add('tab-inactive');
+                aLaCarteSection.classList.remove('hidden');
+                bundlesSection.classList.add('hidden');
+            });
+
+            bundlesTab.addEventListener('click', () => {
+                bundlesTab.classList.remove('tab-inactive');
+                bundlesTab.classList.add('tab-active');
+                aLaCarteTab.classList.remove('tab-active');
+                aLaCarteTab.classList.add('tab-inactive');
+                bundlesSection.classList.remove('hidden');
+                aLaCarteSection.classList.add('hidden');
+                renderBundleChart();
+            });
+
+            let chartInstance = null;
+            function renderBundleChart() {
+                if (chartInstance) {
+                    chartInstance.destroy();
+                }
+                const ctx = document.getElementById('bundle-chart').getContext('2d');
+                const oneTimeBundles = valueBundles.filter(b => b.type === 'One-time');
+                
+                chartInstance = new Chart(ctx, {
+                    type: 'bar',
+                    data: {
+                        labels: oneTimeBundles.map(b => b.title),
+                        datasets: [
+                            {
+                                label: 'Price (₹)',
+                                data: oneTimeBundles.map(b => parseFloat(b.price.replace('₹', ''))),
+                                backgroundColor: 'rgba(234, 88, 12, 0.2)',
+                                borderColor: 'rgba(234, 88, 12, 1)',
+                                borderWidth: 1,
+                                yAxisID: 'y',
+                            },
+                            {
+                                label: 'Number of Core Features',
+                                data: oneTimeBundles.map(b => b.featureCount),
+                                backgroundColor: 'rgba(13, 148, 136, 0.6)',
+                                borderColor: 'rgba(13, 148, 136, 1)',
+                                borderWidth: 1,
+                                yAxisID: 'y1',
+                            }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        scales: {
+                            y: {
+                                type: 'linear',
+                                display: true,
+                                position: 'left',
+                                title: {
+                                    display: true,
+                                    text: 'Price (₹)'
+                                }
+                            },
+                            y1: {
+                                type: 'linear',
+                                display: true,
+                                position: 'right',
+                                title: {
+                                    display: true,
+                                    text: 'Number of Features'
+                                },
+                                grid: {
+                                    drawOnChartArea: false, 
+                                }
+                            }
+                        },
+                        plugins: {
+                            tooltip: {
+                                callbacks: {
+                                    label: function(context) {
+                                        let label = context.dataset.label || '';
+                                        if (label) {
+                                            label += ': ';
+                                        }
+                                        if (context.dataset.yAxisID === 'y') {
+                                            label += new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(context.parsed.y);
+                                        } else {
+                                            label += context.parsed.y;
+                                        }
+                                        return label;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                });
+            }
+
+            const aiButton = document.getElementById('ai-button');
+            const aiPrompt = document.getElementById('ai-prompt');
+            const aiResponseContainer = document.getElementById('ai-response-container');
+            const aiResponseText = document.getElementById('ai-response-text');
+            const aiButtonText = document.getElementById('ai-button-text');
+            const aiSpinner = document.getElementById('ai-spinner');
+
+            const allServices = [...aLaCarteServices, ...valueBundles];
+            const serviceList = allServices.map(s => {
+                const details = s.details || s.features.join(', ');
+                return `- **${s.title}**: Price: ${s.price}${s.type ? ' ' + s.type : ''}. Details: ${details}`;
+            }).join('\n');
+
+            async function generateRecommendation(userPrompt) {
+                const prompt = `You are an expert digital solutions advisor for an Indian company named Sudarshan AI Labs. A potential customer has described their business goals. Your task is to recommend the best services or bundles from our catalog based on their needs.
+                
+                Our Service Catalog:
+                ${serviceList}
+                
+                Customer's Request:
+                "${userPrompt}"
+                
+                Provide your recommendation in clear, compelling, and friendly Indian English.
+                Start with a heading like 'नमस्ते! Here is a recommendation for you:'.
+                
+                **Important:**
+                - Only recommend services from the provided list.
+                - Do not mention prices unless they are directly relevant to the recommendation.
+                - Keep the response concise and action-oriented.
+                - Do not add any new services or links.
+                - Do not include the words 'AI' or 'Gemini'.`;
+                
+                let chatHistory = [];
+                chatHistory.push({ role: "user", parts: [{ text: prompt }] });
+                
+                const payload = { contents: chatHistory };
+                const apiKey = ""
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+                
+                aiResponseText.innerHTML = "";
+                aiResponseContainer.classList.add('hidden');
+                aiButtonText.textContent = "";
+                aiSpinner.classList.remove('hidden');
+
+                try {
+                    const response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    const result = await response.json();
+                    if (result.candidates && result.candidates.length > 0 &&
+                        result.candidates[0].content && result.candidates[0].content.parts &&
+                        result.candidates[0].content.parts.length > 0) {
+                        
+                        const text = result.candidates[0].content.parts[0].text;
+                        aiResponseText.innerHTML = formatMarkdown(text);
+                        aiResponseContainer.classList.remove('hidden');
+                    } else {
+                        aiResponseText.innerHTML = "<p class='text-red-500'>Sorry, I couldn't generate a recommendation. Please try again.</p>";
+                        aiResponseContainer.classList.remove('hidden');
+                    }
+                } catch (error) {
+                    console.error('Error fetching from Gemini API:', error);
+                    aiResponseText.innerHTML = "<p class='text-red-500'>An error occurred. Please check your network connection and try again.</p>";
+                    aiResponseContainer.classList.remove('hidden');
+                } finally {
+                    aiButtonText.textContent = "✨ Find My Solution";
+                    aiSpinner.classList.add('hidden');
+                }
+            }
+
+            // New AI Business Growth Tools Logic
+            const analyzerPrompt = document.getElementById('analyzer-prompt');
+            const analyzerButton = document.getElementById('analyzer-button');
+            const analyzerButtonText = document.getElementById('analyzer-button-text');
+            const analyzerSpinner = document.getElementById('analyzer-spinner');
+            const analyzerResponseContainer = document.getElementById('analyzer-response-container');
+            const analyzerResponseText = document.getElementById('analyzer-response-text');
+
+            const contentPrompt = document.getElementById('content-prompt');
+            const contentButton = document.getElementById('content-button');
+            const contentButtonText = document.getElementById('content-button-text');
+            const contentSpinner = document.getElementById('content-spinner');
+            const contentResponseContainer = document.getElementById('content-response-container');
+            const contentResponseText = document.getElementById('content-response-text');
+            
+            // Reusable API call function with exponential backoff
+            async function callGeminiAPI(payload, url, responseProcessor, spinner, buttonTextElement) {
+                spinner.classList.remove('hidden');
+                buttonTextElement.textContent = "";
+                let response = null;
+                let retryCount = 0;
+                const maxRetries = 5;
+                let delay = 1000;
+
+                while (retryCount < maxRetries) {
+                    try {
+                        response = await fetch(url, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(payload)
+                        });
+                        
+                        if (response.status !== 429) {
+                            break;
+                        }
+
+                        console.warn(`API call failed with status 429. Retrying in ${delay}ms...`);
+                        await new Promise(resolve => setTimeout(resolve, delay));
+                        delay *= 2;
+                        retryCount++;
+                    } catch (error) {
+                        console.error('Fetch error:', error);
+                        throw error;
+                    }
+                }
+                
+                if (response.status === 429) {
+                    throw new Error("Too many requests. Please try again later.");
+                }
+
+                if (!response.ok) {
+                    throw new Error(`API returned status ${response.status}`);
+                }
+
+                const result = await response.json();
+                responseProcessor(result);
+            }
+
+            async function analyzeBusinessIdea() {
+                const userPrompt = analyzerPrompt.value.trim();
+                if (!userPrompt) {
+                    analyzerResponseText.innerHTML = "<p class='text-red-500'>Please describe your business idea to get an analysis.</p>";
+                    analyzerResponseContainer.classList.remove('hidden');
+                    return;
+                }
+
+                const prompt = `You are an expert business consultant. A user has a business idea and wants an analysis.
+                
+                User's Idea: "${userPrompt}"
+                
+                Provide a detailed analysis, including:
+                - A catchy, professional name suggestion.
+                - A brief SWOT (Strengths, Weaknesses, Opportunities, Threats) analysis.
+                - A description of the ideal target audience.
+                - A recommendation for 3 digital marketing channels to focus on.
+                
+                The response should be well-structured with clear headings in Markdown format.`;
+
+                const payload = { contents: [{ role: "user", parts: [{ text: prompt }] }] };
+                const apiKey = "";
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+                
+                analyzerResponseText.innerHTML = "";
+                analyzerResponseContainer.classList.add('hidden');
+                analyzerButton.disabled = true;
+
+                try {
+                    await callGeminiAPI(payload, apiUrl, (result) => {
+                        const text = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+                        if (text) {
+                            analyzerResponseText.innerHTML = formatMarkdown(text);
+                        } else {
+                            analyzerResponseText.innerHTML = "<p class='text-red-500'>Sorry, I couldn't analyze the idea. Please try again.</p>";
+                        }
+                        analyzerResponseContainer.classList.remove('hidden');
+                    }, analyzerSpinner, analyzerButtonText);
+                } catch (error) {
+                    console.error('Error analyzing business idea:', error);
+                    analyzerResponseText.innerHTML = `<p class='text-red-500'>An error occurred: ${error.message}. Please try again.</p>`;
+                    analyzerResponseContainer.classList.remove('hidden');
+                } finally {
+                    analyzerButtonText.textContent = "✨ Analyze Idea";
+                    analyzerSpinner.classList.add('hidden');
+                    analyzerButton.disabled = false;
+                }
+            }
+
+            async function generateContentPlan() {
+                const userPrompt = contentPrompt.value.trim();
+                if (!userPrompt) {
+                    contentResponseText.innerHTML = "<p class='text-red-500'>Please describe your business to generate a content plan.</p>";
+                    contentResponseContainer.classList.remove('hidden');
+                    return;
+                }
+
+                const prompt = `Generate a content plan for a business based on the following description: "${userPrompt}". The plan should include three blog post titles with brief descriptions and three social media post ideas for Instagram, each with a caption and relevant hashtags. The response must be a valid JSON object.`;
+                
+                const payload = {
+                    contents: [{ role: "user", parts: [{ text: prompt }] }],
+                    generationConfig: {
+                        responseMimeType: "application/json",
+                        responseSchema: {
+                            type: "OBJECT",
+                            properties: {
+                                "blogPosts": {
+                                    "type": "ARRAY",
+                                    "items": {
+                                        "type": "OBJECT",
+                                        "properties": {
+                                            "title": { "type": "STRING" },
+                                            "description": { "type": "STRING" }
+                                        }
+                                    }
+                                },
+                                "socialMediaPosts": {
+                                    "type": "ARRAY",
+                                    "items": {
+                                        "type": "OBJECT",
+                                        "properties": {
+                                            "platform": { "type": "STRING" },
+                                            "caption": { "type": "STRING" },
+                                            "hashtags": { "type": "STRING" }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                };
+                const apiKey = "";
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+
+                contentResponseText.innerHTML = "";
+                contentResponseContainer.classList.add('hidden');
+                contentButton.disabled = true;
+
+                try {
+                    await callGeminiAPI(payload, apiUrl, (result) => {
+                        const jsonText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+                        if (jsonText) {
+                            try {
+                                const parsedJson = JSON.parse(jsonText);
+                                let html = "<h4>Generated Content Plan:</h4>";
+                                
+                                html += "<h5>Blog Post Ideas</h5><ul>";
+                                parsedJson.blogPosts.forEach(post => {
+                                    html += `<li><strong>${post.title}</strong>: ${post.description}</li>`;
+                                });
+                                html += "</ul>";
+
+                                html += "<h5>Social Media Post Ideas</h5><ul>";
+                                parsedJson.socialMediaPosts.forEach(post => {
+                                    html += `<li><strong>${post.platform}:</strong> ${post.caption}<br><small class='text-gray-500'><strong>Hashtags:</strong> ${post.hashtags}</small></li>`;
+                                });
+                                html += "</ul>";
+                                
+                                contentResponseText.innerHTML = html;
+                            } catch (parseError) {
+                                console.error('Error parsing JSON:', parseError);
+                                contentResponseText.innerHTML = "<p class='text-red-500'>Sorry, I received an invalid response. Please try again.</p>";
+                            }
+                        } else {
+                            contentResponseText.innerHTML = "<p class='text-red-500'>Sorry, I couldn't generate a content plan. Please try again.</p>";
+                        }
+                        contentResponseContainer.classList.remove('hidden');
+                    }, contentSpinner, contentButtonText);
+                } catch (error) {
+                    console.error('Error generating content plan:', error);
+                    contentResponseText.innerHTML = `<p class='text-red-500'>An error occurred: ${error.message}. Please try again.</p>`;
+                    contentResponseContainer.classList.remove('hidden');
+                } finally {
+                    contentButtonText.textContent = "✨ Generate Content Plan";
+                    contentSpinner.classList.add('hidden');
+                    contentButton.disabled = false;
+                }
+            }
+
+            analyzerButton.addEventListener('click', analyzeBusinessIdea);
+            contentButton.addEventListener('click', generateContentPlan);
+
+            function formatMarkdown(text) {
+                let html = text.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+                html = html.replace(/^- (.*)$/gm, '<li>$1</li>');
+                if (html.includes('<li>')) {
+                    html = '<ul>' + html + '</ul>';
+                }
+                html = html.replace(/^#\s(.*?)$/gm, '<h4>$1</h4>');
+                html = html.replace(/^##\s(.*?)$/gm, '<h3>$1</h3>');
+                return html;
+            }
+
+            aiButton.addEventListener('click', () => {
+                const userPrompt = aiPrompt.value.trim();
+                if (userPrompt) {
+                    generateRecommendation(userPrompt);
+                } else {
+                    aiResponseText.innerHTML = "<p class='text-red-500'>Please describe your business goals to get a recommendation.</p>";
+                    aiResponseContainer.classList.remove('hidden');
+                }
+            });
+
+            // Chatbot Logic Starts Here
+            const chatbotToggleButton = document.getElementById('chatbot-toggle-button');
+            const chatbotWindow = document.getElementById('chatbot-window');
+            const closeChatBtn = document.getElementById('close-chat-btn');
+            const chatMessages = document.getElementById('chat-messages');
+            const userInput = document.getElementById('user-input-chat');
+            const sendBtn = document.getElementById('send-btn');
+            const micBtn = document.getElementById('mic-btn');
+            const englishLangBtn = document.getElementById('english-lang-btn');
+            const hindiLangBtn = document.getElementById('hindi-lang-btn');
+
+            let chatHistory = [];
+            let currentLang = 'en-US';
+            let isListening = false;
+            let audioContext = new (window.AudioContext || window.webkitAudioContext)();
+
+            chatbotToggleButton.addEventListener('click', () => {
+                chatbotWindow.style.display = chatbotWindow.style.display === 'flex' ? 'none' : 'flex';
+                if(chatbotWindow.style.display === 'flex' && chatHistory.length === 0) {
+                    // Proactive greeting on first open
+                    const greetingPrompt = "I am Leela, a sales assistant for Sudarshan AI Labs. How can I help you find the perfect digital solution for your business today? You can ask me questions about our services or describe your business goals.";
+                    addBotMessage(greetingPrompt);
+                    generateAudio(greetingPrompt, currentLang);
+                }
+            });
+
+            closeChatBtn.addEventListener('click', () => {
+                chatbotWindow.style.display = 'none';
+            });
+
+            englishLangBtn.addEventListener('click', () => {
+                currentLang = 'en-US';
+                englishLangBtn.classList.remove('bg-teal-800', 'text-white');
+                englishLangBtn.classList.add('bg-white', 'text-teal-700');
+                hindiLangBtn.classList.remove('bg-white', 'text-teal-700');
+                hindiLangBtn.classList.add('bg-teal-800', 'text-white');
+            });
+
+            hindiLangBtn.addEventListener('click', () => {
+                currentLang = 'hi-IN';
+                hindiLangBtn.classList.remove('bg-teal-800', 'text-white');
+                hindiLangBtn.classList.add('bg-white', 'text-teal-700');
+                englishLangBtn.classList.remove('bg-white', 'text-teal-700');
+                englishLangBtn.classList.add('bg-teal-800', 'text-white');
+            });
+            
+            function addMessage(text, sender) {
+                const messageDiv = document.createElement('div');
+                messageDiv.className = `message ${sender} break-words whitespace-pre-wrap`;
+
+                if (sender === 'bot') {
+                    // Check for links and wrap them in <a> tags
+                    const formattedText = text.replace(/(https?:\/\/[^\s]+)/g, '<a href="$1" class="text-blue-600 underline" target="_blank">$1</a>');
+                    messageDiv.innerHTML = formattedText;
+
+                    const playBtn = document.createElement('button');
+                    playBtn.innerHTML = '<i class="fas fa-volume-up"></i>';
+                    playBtn.className = 'absolute -right-8 top-1/2 -translate-y-1/2 text-teal-700 hover:text-orange-500 transition-colors';
+                    playBtn.addEventListener('click', () => {
+                        generateAudio(text, currentLang, playBtn);
+                    });
+                    messageDiv.appendChild(playBtn);
+                } else {
+                    messageDiv.textContent = text;
+                }
+
+                chatMessages.appendChild(messageDiv);
+                chatMessages.scrollTop = chatMessages.scrollHeight;
+            }
+
+            function addBotMessage(text) {
+                addMessage(text, 'bot');
+            }
+
+            function addUserMessage(text) {
+                addMessage(text, 'user');
+            }
+
+            function pcmToWav(pcm16, sampleRate) {
+                const buffer = new ArrayBuffer(44 + pcm16.length * 2);
+                const view = new DataView(buffer);
+
+                function writeString(view, offset, string) {
+                    for (let i = 0; i < string.length; i++) {
+                        view.setUint8(offset + i, string.charCodeAt(i));
+                    }
+                }
+                writeString(view, 0, 'RIFF');
+                view.setUint32(4, 36 + pcm16.length * 2, true);
+                writeString(view, 8, 'WAVE');
+                writeString(view, 12, 'fmt ');
+                view.setUint32(16, 16, true);
+                view.setUint16(20, 1, true); // PCM format
+                view.setUint16(22, 1, true); // Mono
+                view.setUint32(24, sampleRate, true);
+                view.setUint32(28, sampleRate * 2, true); // Byte rate
+                view.setUint16(32, 2, true); // Block align
+                view.setUint16(34, 16, true); // Bits per sample
+                writeString(view, 36, 'data');
+                view.setUint32(40, pcm16.length * 2, true);
+                
+                const data = new Int16Array(buffer, 44);
+                for (let i = 0; i < pcm16.length; i++) {
+                    data[i] = pcm16[i];
+                }
+
+                return new Blob([view], { type: 'audio/wav' });
+            }
+
+            function base64ToArrayBuffer(base64) {
+                const binaryString = atob(base64);
+                const len = binaryString.length;
+                const bytes = new Uint8Array(len);
+                for (let i = 0; i < len; i++) {
+                    bytes[i] = binaryString.charCodeAt(i);
+                }
+                return bytes.buffer;
+            }
+
+            async function generateAudio(text, languageCode, button = null) {
+                if(button) {
+                    button.disabled = true;
+                    button.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
+                }
+                
+                const voiceName = (languageCode === 'hi-IN') ? 'Laomedeia' : 'Puck';
+
+                const payload = {
+                    contents: [{
+                        parts: [{ text: text }]
+                    }],
+                    generationConfig: {
+                        responseModalities: ["AUDIO"],
+                        speechConfig: {
+                            voiceConfig: {
+                                prebuiltVoiceConfig: { voiceName: voiceName }
+                            },
+                            languageCode: languageCode
+                        }
+                    }
+                };
+
+                const apiKey = ""
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${apiKey}`;
+
+                try {
+                    let response = null;
+                    let retryCount = 0;
+                    const maxRetries = 5;
+                    let delay = 1000;
+
+                    while (retryCount < maxRetries) {
+                        response = await fetch(apiUrl, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(payload)
+                        });
+
+                        if (response.status !== 429) {
+                            break;
+                        }
+
+                        console.warn(`API call failed with status 429. Retrying in ${delay}ms...`);
+                        await new Promise(resolve => setTimeout(resolve, delay));
+                        delay *= 2;
+                        retryCount++;
+                    }
+
+                    if (response.status === 429) {
+                        throw new Error("Too many requests. Please try again later.");
+                    }
+
+                    const result = await response.json();
+                    const part = result?.candidates?.[0]?.content?.parts?.[0];
+                    const audioData = part?.inlineData?.data;
+                    const mimeType = part?.inlineData?.mimeType;
+
+                    if (audioData && mimeType && mimeType.startsWith("audio/")) {
+                        const sampleRate = parseInt(mimeType.match(/rate=(\d+)/)[1], 10);
+                        const pcmData = base64ToArrayBuffer(audioData);
+                        const pcm16 = new Int16Array(pcmData);
+                        const wavBlob = pcmToWav(pcm16, sampleRate);
+                        const audioUrl = URL.createObjectURL(wavBlob);
+                        const audio = new Audio(audioUrl);
+                        audio.play();
+                    } else {
+                        console.error('TTS audio data not found in response.');
+                        addBotMessage("Sorry, I could not generate the voice response. Please try again.");
+                    }
+                } catch (error) {
+                    console.error('Error generating audio:', error);
+                    addBotMessage("Sorry, there was an issue with my voice. Please try again.");
+                } finally {
+                    if(button) {
+                        button.disabled = false;
+                        button.innerHTML = '<i class="fas fa-volume-up"></i>';
+                    }
+                }
+            }
+
+            async function sendMessage() {
+                const userText = userInput.value.trim();
+                if (!userText) return;
+
+                addUserMessage(userText);
+                userInput.value = '';
+
+                // Add user message to history
+                chatHistory.push({ role: "user", parts: [{ text: userText }] });
+                
+                const prompt = `You are a friendly and knowledgeable AI sales assistant named Leela AI Agent for an Indian digital solutions company, Sudarshan AI Labs. Your primary goal is to help users find the perfect service or bundle from our catalog and guide them towards a purchase.
+                
+                Our Services and Bundles:
+                ${serviceList}
+                
+                Your response must be in the language of the current conversation, which is ${currentLang === 'hi-IN' ? 'Hindi' : 'English'}.
+                
+                **Follow these rules carefully:**
+                1.  Maintain a friendly, Indian-English tone.
+                2.  Keep responses concise and easy to understand.
+                3.  Always recommend services or bundles from the provided list. Never invent new ones.
+                4.  Guide the user through the sales process:
+                    a.  **Engage:** Start with a warm greeting.
+                    b.  **Understand:** Ask clarifying questions about their business, budget, and goals.
+                    c.  **Recommend:** Based on their answers, recommend the most suitable service or bundle.
+                    d.  **Convince:** Highlight the benefits of the recommended package.
+                    e.  **Close:** Encourage them to take the next step, like clicking the "Get Started" link or providing their contact info for a personalized consultation.
+                5.  Do not include the words 'AI' or 'Gemini'.
+                6.  If the user asks for a price for a specific service, you can state it, but always try to highlight its value and how it helps them achieve their goals.
+                
+                Chat History:
+                ${chatHistory.map(entry => `${entry.role}: ${entry.parts[0].text}`).join('\n')}
+                
+                User's latest message: ${userText}
+                
+                Your response:`;
+                
+                addBotMessage('<div class="spinner border-teal-700 border-t-teal-500"></div>');
+                
+                const payload = { 
+                    contents: [{ role: "user", parts: [{ text: prompt }] }]
+                };
+                const apiKey = ""
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+                
+                try {
+                    let response = null;
+                    let retryCount = 0;
+                    const maxRetries = 5;
+                    let delay = 1000;
+
+                    while (retryCount < maxRetries) {
+                        response = await fetch(apiUrl, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(payload)
+                        });
+                        
+                        if (response.status !== 429) {
+                            break;
+                        }
+
+                        console.warn(`API call failed with status 429. Retrying in ${delay}ms...`);
+                        await new Promise(resolve => setTimeout(resolve, delay));
+                        delay *= 2;
+                        retryCount++;
+                    }
+
+                    if (response.status === 429) {
+                        throw new Error("Too many requests. Please try again later.");
+                    }
+
+                    const result = await response.json();
+                    if (result.candidates && result.candidates.length > 0 &&
+                        result.candidates[0].content && result.candidates[0].content.parts &&
+                        result.candidates[0].content.parts.length > 0) {
+                        
+                        const botResponse = result.candidates[0].content.parts[0].text;
+                        // Replace the loading spinner message with the actual response
+                        chatMessages.lastChild.remove();
+                        addBotMessage(botResponse);
+                        generateAudio(botResponse, currentLang);
+                        chatHistory.push({ role: "model", parts: [{ text: botResponse }] });
+                    } else {
+                        chatMessages.lastChild.remove();
+                        addBotMessage("Sorry, I'm having trouble. Can you please rephrase your question?");
+                    }
+                } catch (error) {
+                    console.error('Error fetching from Gemini API:', error);
+                    chatMessages.lastChild.remove();
+                    addBotMessage("An error occurred. Please check your network and try again.");
+                }
+            }
+
+            sendBtn.addEventListener('click', sendMessage);
+            userInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    sendMessage();
+                }
+            });
+
+            // Speech Recognition Logic
+            if ('webkitSpeechRecognition' in window) {
+                const recognition = new webkitSpeechRecognition();
+                recognition.continuous = false;
+                recognition.interimResults = false;
+                
+                micBtn.addEventListener('click', () => {
+                    if (isListening) {
+                        recognition.stop();
+                        isListening = false;
+                        micBtn.innerHTML = '<i class="fas fa-microphone"></i>';
+                        micBtn.classList.remove('text-red-500');
+                    } else {
+                        recognition.lang = currentLang;
+                        recognition.start();
+                        isListening = true;
+                        micBtn.innerHTML = '<i class="fas fa-microphone-slash"></i>';
+                        micBtn.classList.add('text-red-500');
+                        addBotMessage("I'm listening...");
+                    }
+                });
+
+                recognition.onresult = (event) => {
+                    const transcript = event.results[0][0].transcript;
+                    userInput.value = transcript;
+                    sendMessage();
+                };
+
+                recognition.onend = () => {
+                    isListening = false;
+                    micBtn.innerHTML = '<i class="fas fa-microphone"></i>';
+                    micBtn.classList.remove('text-red-500');
+                };
+
+                recognition.onerror = (event) => {
+                    console.error('Speech recognition error:', event.error);
+                    isListening = false;
+                    micBtn.innerHTML = '<i class="fas fa-microphone"></i>';
+                    micBtn.classList.remove('text-red-500');
+                    addBotMessage("Sorry, there was an issue with my voice input. Please try typing instead.");
+                };
+            } else {
+                micBtn.style.display = 'none';
+                addBotMessage("Sorry, your browser doesn't support voice input.");
+            }
+        });
+    </script>
+</body>
+</html>
+ 
